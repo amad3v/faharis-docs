@@ -1,4 +1,5 @@
 // @ts-check
+import sitemap from "@astrojs/sitemap";
 import solid from "@astrojs/solid-js";
 import { defineConfig } from "astro/config";
 
@@ -7,5 +8,5 @@ export default defineConfig({
   base: "/faharis",
   output: "static",
   trailingSlash: "always",
-  integrations: [solid()],
+  integrations: [solid(), sitemap()],
 });
