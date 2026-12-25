@@ -1,0 +1,88 @@
+name: Site
+
+# Checks and builds the site for every push and pull request, and publishes it
+# from main: the built files are pushed to another repository, PAGES_REPO,
+# which GitHub Pages serves. That repository only ever holds the result.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: site-${{ github.ref }}
+  # A newer commit replaces a check in progress, but never cuts a publish short.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+env:
+  PAGES_REPO: amad3v/amad3v.github.io
+  # The folder of PAGES_REPO the site lives in: `base` in astro.config.mjs.
+  # Everything in it is replaced; the rest of PAGES_REPO is left alone.
+  SITE_DIR: faharis
+
+# Third-party actions are pinned to full commit SHAs (tag in the trailing
+# comment) so a moved tag cannot change what runs here.
+jobs:
+  build:
+    name: Build the site
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Installs the pnpm version pinned by `packageManager` in package.json.
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check
+      - run: pnpm build
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: site
+          path: dist
+          if-no-files-found: error
+          retention-days: 7
+
+  # Apart from the build, so that no dependency's code runs where the key is.
+  publish:
+    name: Publish the site
+    needs: build
+    if: github.repository == 'amad3v/faharis-docs' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    environment:
+      name: pages
+      url: https://amad3v.github.io/faharis/
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ env.PAGES_REPO }}
+          ref: main
+          # A deploy key of PAGES_REPO alone, with write access.
+          ssh-key: ${{ secrets.PAGES_DEPLOY_KEY }}
+          path: pages
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: site
+          path: site
+      - name: Push the built site
+        run: |
+          rm -rf "pages/$SITE_DIR"
+          cp -R site "pages/$SITE_DIR"
+          cd pages
+          git add --all
+          if git diff --cached --quiet; then
+            echo "Nothing changed: the site is already up to date."
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit --quiet -m "Publish $SITE_DIR from ${GITHUB_REPOSITORY}@${GITHUB_SHA::7}"
+          # Other sites publish here too: if one got in first, go on top of it.
+          git push origin HEAD:main || { git pull --rebase origin main && git push origin HEAD:main; }
