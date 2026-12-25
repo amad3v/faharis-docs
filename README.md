@@ -21,6 +21,7 @@ pnpm preview    # serve dist/ as it will be served
 | `src/pages/`              | The guide, one page for each section of the app           |
 | `src/lib/site.ts`         | Project links, the signing certificate and the navigation |
 | `src/assets/screenshots/` | The app's screenshots, in light and dark                  |
+| `public/google*.html`     | Proves the site's owner to Google Search Console: keep it |
 
 ## Deploying
 
